@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GoCertif ESSMS – Auto-évaluation HAS</title>
+<link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<style>
+  :root {
+    --primary: #1A5276;
+    --primary-light: #2E86C1;
+    --secondary: #148F77;
+    --danger: #C0392B;
+    --warning: #D68910;
+    --success: #1E8449;
+    --bg: #F4F6F7;
+    --card: #FFFFFF;
+  }
+  body { background: var(--bg); font-family: 'Segoe UI', system-ui, sans-serif; }
+  .sidebar { background: var(--primary); min-height: 100vh; }
+  .sidebar a { color: #AED6F1; transition: all 0.2s; }
+  .sidebar a:hover, .sidebar a.active { color: white; background: rgba(255,255,255,0.15); border-radius: 8px; }
+  .badge-imp { background:#FADBD8; color:#C0392B; border:1px solid #E74C3C; font-size:0.65rem; }
+  .badge-std { background:#D6EAF8; color:#1A5276; border:1px solid #2E86C1; font-size:0.65rem; }
+  .btn-oui { background:#1E8449; color:white; }
+  .btn-oui:hover, .btn-oui.active { background:#145A32; box-shadow:0 0 0 3px rgba(30,132,73,0.4); }
+  .btn-non { background:#C0392B; color:white; }
+  .btn-non:hover, .btn-non.active { background:#922B21; box-shadow:0 0 0 3px rgba(192,57,43,0.4); }
+  .btn-na { background:#D68910; color:white; }
+  .btn-na:hover, .btn-na.active { background:#9A6C10; box-shadow:0 0 0 3px rgba(214,137,16,0.4); }
+  .btn-nc { background:#85929E; color:white; }
+  .btn-nc.active { background:#566573; box-shadow:0 0 0 3px rgba(133,146,158,0.4); }
+  .score-bar { height:8px; border-radius:4px; background:#E5E7EB; }
+  .score-fill { height:8px; border-radius:4px; transition: width 0.5s; }
+  .crit-row { border-left: 3px solid transparent; transition:all 0.2s; }
+  .crit-row:hover { background:#EBF5FB; }
+  .crit-row.imp { border-left-color: #E74C3C; }
+  .crit-row.std { border-left-color: #2E86C1; }
+  .crit-row.rep-oui { background:#F0FFF4; border-left-color:#1E8449; }
+  .crit-row.rep-non { background:#FFF5F5; border-left-color:#C0392B; }
+  .crit-row.rep-na { background:#FFFBEB; border-left-color:#D68910; }
+  .decision-favorable { background:#D5F5E3; color:#145A32; border:2px solid #1E8449; }
+  .decision-reserve { background:#FEF9E7; color:#9A6C10; border:2px solid #D68910; }
+  .decision-defavorable { background:#FADBD8; color:#922B21; border:2px solid #C0392B; }
+  .tab-btn { border-bottom: 3px solid transparent; transition:all 0.2s; }
+  .tab-btn.active { border-bottom-color: var(--primary); color: var(--primary); }
+  .method-tag { font-size:0.65rem; padding:2px 6px; border-radius:9999px; }
+  .method-traceur { background:#EBF5FB; color:#1A5276; }
+  .method-cible { background:#E8F8F5; color:#148F77; }
+  .method-systeme { background:#F5EEF8; color:#6C3483; }
+  .sticky-score { position: sticky; top: 0; z-index: 20; background:white; border-bottom:1px solid #E5E7EB; }
+  .collapsible-content { display:none; }
+  .collapsible-content.open { display:block; }
+  input, textarea { border-radius:6px; border:1px solid #D5D8DC; padding:6px 10px; width:100%; outline:none; }
+  input:focus, textarea:focus { border-color: var(--primary-light); box-shadow:0 0 0 2px rgba(46,134,193,0.2); }
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; }
+  .modal-overlay.open { display:flex; align-items:center; justify-content:center; }
+  .chip { display:inline-flex; align-items:center; padding:3px 10px; border-radius:9999px; font-size:0.75rem; cursor:pointer; border:1px solid; transition:all 0.15s; }
+  .chip.active { font-weight:600; }
+</style>
+</head>
+<body>
+
+<!-- Modal Nouvelle évaluation -->
+<div id="modalNew" class="modal-overlay">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-lg">
+    <h2 class="text-xl font-bold text-gray-800 mb-6">Nouvelle évaluation ESSMS</h2>
+    <div class="space-y-4">
+      <div>
+        <label class="text-sm font-medium text-gray-700">Nom de l'évaluation *</label>
+        <input id="newNom" type="text" placeholder="Ex : Auto-évaluation 2024 T1">
+      </div>
+      <div>
+        <label class="text-sm font-medium text-gray-700">Établissement</label>
+        <input id="newEtab" type="text" placeholder="Nom de l'ESSMS">
+      </div>
+      <div>
+        <label class="text-sm font-medium text-gray-700">Type ESSMS</label>
+        <select id="newType" class="w-full border border-gray-300 rounded-md p-2 text-sm">
+          <option value="EHPAD">EHPAD</option>
+          <option value="ESAT">ESAT</option>
+          <option value="FAM">FAM</option>
+          <option value="MAS">MAS</option>
+          <option value="IME">IME</option>
+          <option value="ITEP">ITEP</option>
+          <option value="SESSAD">SESSAD</option>
+          <option value="Foyer de vie">Foyer de vie</option>
+          <option value="Autre">Autre</option>
+        </select>
+      </div>
+      <div>
+        <label class="text-sm font-medium text-gray-700">Évaluateur</label>
+        <input id="newEval" type="text" placeholder="Nom / Service">
+      </div>
+      <div>
+        <label class="text-sm font-medium text-gray-700">Date d'évaluation</label>
+        <input id="newDate" type="date">
+      </div>
+    </div>
+    <div class="flex gap-3 mt-6">
+      <button onclick="createEvaluation()" class="flex-1 bg-blue-700 text-white py-2 rounded-lg font-medium hover:bg-blue-800">Créer</button>
+      <button onclick="closeModal()" class="flex-1 bg-gray-100 text-gray-700 py-2 rounded-lg font-medium hover:bg-gray-200">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- Layout principal -->
+<div class="flex">
+  <!-- Sidebar -->
+  <nav class="sidebar w-64 flex-shrink-0 p-4 flex flex-col gap-2">
+    <div class="mb-6 mt-2">
+      <div class="text-white font-bold text-lg">🏥 GoCertif ESSMS</div>
+      <div class="text-blue-300 text-xs mt-1">Auto-évaluation HAS</div>
+    </div>
+    <a href="#" onclick="showView('dashboard')" id="nav-dashboard" class="flex items-center gap-2 px-3 py-2 active">
+      <span>📊</span><span>Tableau de bord</span>
+    </a>
+    <a href="#" onclick="showView('about')" id="nav-about" class="flex items-center gap-2 px-3 py-2">
+      <span>ℹ️</span><span>À propos</span>
+    </a>
+    <div class="mt-4 pt-4 border-t border-blue-800">
+      <div class="text-blue-400 text-xs uppercase tracking-wider mb-2 px-3">Évaluations</div>
+      <div id="evalList" class="space-y-1 text-sm"></div>
+    </div>
+  </nav>
+
+  <!-- Contenu principal -->
+  <main class="flex-1 overflow-auto">
+
+    <!-- Vue Dashboard -->
+    <div id="view-dashboard" class="p-6">
+      <div class="flex justify-between items-center mb-6">
+        <div>
+          <h1 class="text-2xl font-bold text-gray-800">Tableau de bord</h1>
+          <p class="text-gray-500 text-sm mt-1">Suivi des auto-évaluations ESSMS · Référentiel HAS 2022</p>
+        </div>
+        <button onclick="openModal()" class="bg-blue-700 text-white px-5 py-2 rounded-lg font-medium hover:bg-blue-800 flex items-center gap-2">
+          <span>+</span> Nouvelle évaluation
+        </button>
+      </div>
+
+      <!-- Stats -->
+      <div class="grid grid-cols-4 gap-4 mb-6" id="statsCards">
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+          <div class="text-3xl font-bold text-blue-700" id="statTotal">0</div>
+          <div class="text-gray-500 text-sm mt-1">Évaluations</div>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+          <div class="text-3xl font-bold text-green-600" id="statFavorable">0</div>
+          <div class="text-gray-500 text-sm mt-1">Favorables</div>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+          <div class="text-3xl font-bold text-yellow-600" id="statReserve">0</div>
+          <div class="text-gray-500 text-sm mt-1">Avec réserves</div>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
+          <div class="text-3xl font-bold text-red-600" id="statDefavorable">0</div>
+          <div class="text-gray-500 text-sm mt-1">Défavorables</div>
+        </div>
+      </div>
+
+      <!-- Liste évaluations -->
+      <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+        <div class="p-4 border-b border-gray-100 font-medium text-gray-700">Toutes les évaluations</div>
+        <div id="evalTable" class="divide-y divide-gray-100">
+          <div class="p-8 text-center text-gray-400">Aucune évaluation. Créez-en une pour commencer.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vue Évaluation -->
+    <div id="view-evaluation" class="hidden">
+      <div class="sticky-score shadow-sm">
+        <div class="px-6 py-3 flex items-center justify-between">
+          <div class="flex items-center gap-4">
+            <button onclick="showView('dashboard')" class="text-gray-500 hover:text-gray-700 text-sm flex items-center gap-1">
+              ← Retour
+            </button>
+            <div>
+              <div class="font-bold text-gray-800" id="evalTitle">-</div>
+              <div class="text-xs text-gray-500" id="evalSubtitle">-</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-6">
+            <div class="text-right">
+              <div class="text-2xl font-bold" id="scoreDisplay">-</div>
+              <div class="text-xs text-gray-500">Score</div>
+            </div>
+            <div id="decisionBadge" class="px-3 py-1 rounded-lg text-sm font-medium">-</div>
+            <div class="flex gap-2">
+              <button onclick="exportExcel()" class="bg-green-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-green-700">📊 Excel</button>
+              <button onclick="exportPDF()" class="bg-red-600 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-red-700">📄 PDF</button>
+            </div>
+          </div>
+        </div>
+        <!-- Barre de progression -->
+        <div class="px-6 pb-2">
+          <div class="score-bar">
+            <div class="score-fill bg-blue-600" id="progressBar" style="width:0%"></div>
+          </div>
+        </div>
+        <!-- Onglets -->
+        <div class="flex gap-0 px-6 border-b border-gray-200">
+          <button onclick="switchTab('saisie')" id="tab-saisie" class="tab-btn active px-4 py-2 text-sm font-medium text-gray-700">Saisie critères</button>
+          <button onclick="switchTab('infos')" id="tab-infos" class="tab-btn px-4 py-2 text-sm font-medium text-gray-500">Informations</button>
+          <button onclick="switchTab('resultats')" id="tab-resultats" class="tab-btn px-4 py-2 text-sm font-medium text-gray-500">Résultats</button>
+        </div>
+      </div>
+
+      <!-- Onglet Saisie -->
+      <div id="tab-saisie-content" class="p-4">
+        <!-- Filtres -->
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-gray-100 mb-4">
+          <div class="flex flex-wrap gap-4 items-end">
+            <div class="flex-1 min-w-40">
+              <label class="text-xs text-gray-500 uppercase tracking-wider">Recherche</label>
+              <input type="text" id="searchFilter" placeholder="N°, mot-clé..." oninput="applyFilters()" class="mt-1 text-sm">
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 uppercase tracking-wider">Chapitre</label>
+              <select id="chapitreFilter" onchange="applyFilters()" class="mt-1 border border-gray-300 rounded-md p-2 text-sm">
+                <option value="">Tous</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 uppercase tracking-wider">Niveau</label>
+              <select id="niveauFilter" onchange="applyFilters()" class="mt-1 border border-gray-300 rounded-md p-2 text-sm">
+                <option value="">Tous</option>
+                <option value="Impératif">Impératif</option>
+                <option value="Standard">Standard</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 uppercase tracking-wider">Méthode</label>
+              <select id="methodeFilter" onchange="applyFilters()" class="mt-1 border border-gray-300 rounded-md p-2 text-sm">
+                <option value="">Toutes</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-500 uppercase tracking-wider">Réponse</label>
+              <select id="reponseFilter" onchange="applyFilters()" class="mt-1 border border-gray-300 rounded-md p-2 text-sm">
+                <option value="">Toutes</option>
+                <option value="Oui">Oui</option>
+                <option value="Non">Non</option>
+                <option value="NA">NA</option>
+                <option value="NC">Non coté</option>
+              </select>
+            </div>
+            <button onclick="resetFilters()" class="bg-gray-100 text-gray-600 text-sm px-3 py-2 rounded-lg hover:bg-gray-200">Effacer filtres</button>
+          </div>
+        </div>
+
+        <!-- Critères groupés -->
+        <div id="criteriaContainer" class="space-y-3"></div>
+      </div>
+
+      <!-- Onglet Informations -->
+      <div id="tab-infos-content" class="p-6 hidden">
+        <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100 max-w-2xl">
+          <h3 class="font-bold text-gray-800 mb-4">Informations de l'évaluation</h3>
+          <div class="space-y-4">
+            <div>
+              <label class="text-sm font-medium text-gray-700">Nom de l'évaluation</label>
+              <input type="text" id="editNom" class="mt-1 text-sm">
+            </div>
+            <div>
+              <label class="text-sm font-medium text-gray-700">Établissement</label>
+              <input type="text" id="editEtab" class="mt-1 text-sm">
+            </div>
+            <div>
+              <label class="text-sm font-medium text-gray-700">Type ESSMS</label>
+              <select id="editType" class="w-full border border-gray-300 rounded-md p-2 text-sm mt-1">
+                <option value="EHPAD">EHPAD</option>
+                <option value="ESAT">ESAT</option>
+                <option value="FAM">FAM</option>
+                <option value="MAS">MAS</option>
+                <option value="IME">IME</option>
+                <option value="ITEP">ITEP</option>
+                <option value="SESSAD">SESSAD</option>
+                <option value="Foyer de vie">Foyer de vie</option>
+                <option value="Autre">Autre</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-sm font-medium text-gray-700">Évaluateur</label>
+              <input type="text" id="editEvalName" class="mt-1 text-sm">
+            </div>
+            <div>
+              <label class="text-sm font-medium text-gray-700">Date d'évaluation</label>
+              <input type="date" id="editDate" class="mt-1 text-sm">
+            </div>
+            <div>
+              <label class="text-sm font-medium text-gray-700">Notes générales</label>
+              <textarea id="editNotes" rows="4" class="mt-1 text-sm" placeholder="Contexte, remarques..."></textarea>
+            </div>
+            <button onclick="saveEvalInfo()" class="bg-blue-700 text-white px-6 py-2 rounded-lg font-medium hover:bg-blue-800">Enregistrer</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Onglet Résultats -->
+      <div id="tab-resultats-content" class="p-6 hidden">
+        <div class="grid grid-cols-3 gap-6">
+          <!-- Score + Donut -->
+          <div class="col-span-1 bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+            <h3 class="font-bold text-gray-800 mb-4">Score global</h3>
+            <canvas id="donutChart" height="220"></canvas>
+            <div class="mt-4 space-y-2">
+              <div class="flex justify-between text-sm">
+                <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-green-500 inline-block"></span>Oui</span>
+                <span id="resOui" class="font-bold">-</span>
+              </div>
+              <div class="flex justify-between text-sm">
+                <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span>Non</span>
+                <span id="resNon" class="font-bold">-</span>
+              </div>
+              <div class="flex justify-between text-sm">
+                <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-yellow-500 inline-block"></span>NA</span>
+                <span id="resNA" class="font-bold">-</span>
+              </div>
+              <div class="flex justify-between text-sm">
+                <span class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-gray-400 inline-block"></span>Non cotés</span>
+                <span id="resNC" class="font-bold">-</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Décision -->
+          <div class="col-span-2 space-y-4">
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+              <h3 class="font-bold text-gray-800 mb-3">Niveau de décision</h3>
+              <div id="decisionDetail" class="rounded-lg p-4 text-center">
+                <div class="text-2xl font-bold" id="decisionText">-</div>
+                <div class="text-sm mt-1" id="decisionExplain">-</div>
+              </div>
+              <div class="mt-4 space-y-2">
+                <div class="text-sm text-gray-600">
+                  <span class="font-medium">Score :</span> <span id="resPct" class="text-blue-700 font-bold">-</span>
+                  (seuil favorable ≥ 80%)
+                </div>
+                <div class="text-sm text-gray-600">
+                  <span class="font-medium">Fiches d'anomalie :</span>
+                  <span id="resAnomNb" class="font-bold">-</span> (critères impératifs non satisfaits)
+                </div>
+              </div>
+            </div>
+
+            <!-- Anomalies -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+              <h3 class="font-bold text-gray-800 mb-3">Fiches d'anomalie (impératifs Non)</h3>
+              <div id="anomaliesList" class="space-y-2 text-sm"></div>
+            </div>
+
+            <!-- Barres par chapitre -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-gray-100">
+              <h3 class="font-bold text-gray-800 mb-4">Score par chapitre</h3>
+              <canvas id="barChart" height="160"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Vue À propos -->
+    <div id="view-about" class="p-8 hidden">
+      <div class="max-w-2xl bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
+        <h1 class="text-2xl font-bold text-gray-800 mb-2">GoCertif ESSMS</h1>
+        <p class="text-gray-500 mb-6">Application d'auto-évaluation HAS pour les Établissements et Services Sociaux et Médico-Sociaux</p>
+        <div class="space-y-4 text-sm text-gray-700">
+          <div class="bg-blue-50 p-4 rounded-lg">
+            <p class="font-semibold text-blue-800 mb-2">Référentiel HAS ESSMS 2022</p>
+            <p>157 critères d'évaluation : <strong>139 standards</strong> et <strong>18 impératifs</strong></p>
+            <p class="mt-1">Structurés en 3 chapitres :</p>
+            <ul class="mt-2 ml-4 space-y-1 list-disc">
+              <li><strong>Chapitre 1 – La personne</strong> (Accompagné traceur)</li>
+              <li><strong>Chapitre 2 – Les professionnels</strong> (Traceur ciblé)</li>
+              <li><strong>Chapitre 3 – L'ESSMS</strong> (Audit système)</li>
+            </ul>
+          </div>
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <p class="font-semibold mb-2">Calcul du score</p>
+            <p>Score = Oui / (Oui + Non) × 100 (les NA et NC sont exclus)</p>
+          </div>
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <p class="font-semibold mb-2">Niveaux de décision</p>
+            <div class="space-y-2">
+              <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-green-500 inline-block"></span><span><strong>Favorable</strong> : score ≥ 80% ET 0 fiche d'anomalie</span></div>
+              <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-yellow-500 inline-block"></span><span><strong>Favorable avec réserves</strong> : score 60–79% OU ≤ 2 anomalies</span></div>
+              <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-full bg-red-500 inline-block"></span><span><strong>Défavorable</strong> : score < 60% ET > 2 anomalies</span></div>
+            </div>
+          </div>
+          <div class="bg-gray-50 p-4 rounded-lg">
+            <p class="font-semibold mb-2">Fiches d'anomalie</p>
+            <p>Tout critère <strong>impératif</strong> coté « Non » génère automatiquement une fiche d'anomalie. Les 18 critères impératifs correspondent aux exigences impliquant des actions immédiates.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ============================================================
+// ÉTAT APPLICATION
+// ============================================================
+let allCriteria = [];
+let metaData = {};
+let evaluations = [];
+let currentEvalId = null;
+let reponses = {};
+let saveTimeout = null;
+let donutChartInst = null;
+let barChartInst = null;
+
+// ============================================================
+// INIT
+// ============================================================
+async function init() {
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('newDate').value = today;
+
+  const [criteriaRes, metaRes] = await Promise.all([
+    fetch('/api/criteria').then(r => r.json()),
+    fetch('/api/criteria/meta').then(r => r.json())
+  ]);
+  allCriteria = criteriaRes;
+  metaData = metaRes;
+
+  // Populate filter selects
+  const chapSel = document.getElementById('chapitreFilter');
+  metaData.chapitres.forEach(ch => {
+    const o = document.createElement('option');
+    o.value = ch.num; o.textContent = ch.titre;
+    chapSel.appendChild(o);
+  });
+  const methodSel = document.getElementById('methodeFilter');
+  metaData.methodes.forEach(m => {
+    const o = document.createElement('option');
+    o.value = m; o.textContent = m;
+    methodSel.appendChild(o);
+  });
+
+  await loadEvaluations();
+}
+
+// ============================================================
+// ÉVALUATIONS
+// ============================================================
+async function loadEvaluations() {
+  evaluations = await fetch('/api/evaluations').then(r => r.json());
+  renderDashboard();
+  renderSidebarList();
+}
+
+function renderDashboard() {
+  const total = evaluations.length;
+  const favorable = evaluations.filter(e => e.decision_class === 'favorable').length;
+  const reserve = evaluations.filter(e => e.decision_class === 'reserve').length;
+  const defavorable = evaluations.filter(e => e.decision_class === 'defavorable').length;
+
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statFavorable').textContent = favorable;
+  document.getElementById('statReserve').textContent = reserve;
+  document.getElementById('statDefavorable').textContent = defavorable;
+
+  const tbody = document.getElementById('evalTable');
+  if (evaluations.length === 0) {
+    tbody.innerHTML = '<div class="p-8 text-center text-gray-400">Aucune évaluation. Créez-en une pour commencer.</div>';
+    return;
+  }
+
+  tbody.innerHTML = evaluations.map(e => {
+    const dcClass = { favorable:'text-green-600 bg-green-50', reserve:'text-yellow-600 bg-yellow-50', defavorable:'text-red-600 bg-red-50' }[e.decision_class] || '';
+    return `
+    <div class="flex items-center justify-between px-6 py-4 hover:bg-gray-50 cursor-pointer" onclick="openEvaluation(${e.id})">
+      <div class="flex-1">
+        <div class="font-medium text-gray-800">${e.nom}</div>
+        <div class="text-sm text-gray-500">${e.etablissement || ''} · ${e.type_essms || ''} · ${e.evaluateur || ''} · ${e.date_evaluation || ''}</div>
+      </div>
+      <div class="flex items-center gap-6 mr-6">
+        <div class="text-right">
+          <div class="font-bold text-blue-700 text-lg">${e.score_pct}%</div>
+          <div class="text-xs text-gray-400">${e.oui}/${e.total_evaluable} critères</div>
+        </div>
+        <div class="w-32">
+          <div class="score-bar"><div class="score-fill ${e.score_pct>=80?'bg-green-500':e.score_pct>=60?'bg-yellow-500':'bg-red-500'}" style="width:${e.score_pct}%"></div></div>
+        </div>
+        <span class="text-xs px-2 py-1 rounded-full font-medium ${dcClass}">${e.niveau_decision}</span>
+        <span class="text-xs text-red-600">${e.nb_anomalies > 0 ? e.nb_anomalies + ' anomalie(s)' : ''}</span>
+      </div>
+      <button onclick="event.stopPropagation(); deleteEval(${e.id})" class="text-gray-300 hover:text-red-500 text-lg px-2">×</button>
+    </div>`;
+  }).join('');
+}
+
+function renderSidebarList() {
+  const el = document.getElementById('evalList');
+  el.innerHTML = evaluations.slice(0, 8).map(e => `
+    <a href="#" onclick="openEvaluation(${e.id})" class="flex items-center gap-2 px-3 py-1.5 rounded text-sm truncate" id="sidebar-eval-${e.id}">
+      <span class="w-2 h-2 rounded-full flex-shrink-0 ${e.decision_class==='favorable'?'bg-green-400':e.decision_class==='reserve'?'bg-yellow-400':'bg-gray-400'}"></span>
+      <span class="truncate">${e.nom}</span>
+    </a>`).join('');
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+function showView(name) {
+  ['dashboard','evaluation','about'].forEach(v => {
+    document.getElementById(`view-${v}`).classList.toggle('hidden', v !== name);
+  });
+  ['dashboard','about'].forEach(n => {
+    const nav = document.getElementById(`nav-${n}`);
+    if (nav) nav.classList.toggle('active', n === name);
+  });
+}
+
+function switchTab(name) {
+  ['saisie','infos','resultats'].forEach(t => {
+    document.getElementById(`tab-${t}`).classList.toggle('active', t === name);
+    document.getElementById(`tab-${t}-content`).classList.toggle('hidden', t !== name);
+    if (t !== name) document.getElementById(`tab-${t}`).classList.add('text-gray-500');
+    else document.getElementById(`tab-${t}`).classList.remove('text-gray-500');
+  });
+  if (name === 'resultats') renderResults();
+}
+
+// ============================================================
+// OUVRIR ÉVALUATION
+// ============================================================
+async function openEvaluation(evalId) {
+  currentEvalId = evalId;
+  const evalData = evaluations.find(e => e.id === evalId);
+  if (!evalData) return;
+
+  document.getElementById('evalTitle').textContent = evalData.nom;
+  document.getElementById('evalSubtitle').textContent = `${evalData.etablissement || ''} · ${evalData.type_essms || ''} · ${evalData.evaluateur || ''}`;
+  document.getElementById('editNom').value = evalData.nom;
+  document.getElementById('editEtab').value = evalData.etablissement || '';
+  document.getElementById('editType').value = evalData.type_essms || 'EHPAD';
+  document.getElementById('editEvalName').value = evalData.evaluateur || '';
+  document.getElementById('editDate').value = evalData.date_evaluation || '';
+  document.getElementById('editNotes').value = evalData.notes || '';
+
+  // Load responses
+  reponses = await fetch(`/api/evaluations/${evalId}/reponses`).then(r => r.json());
+
+  showView('evaluation');
+  switchTab('saisie');
+  renderCriteria(allCriteria);
+  updateScoreUI();
+}
+
+// ============================================================
+// RENDU CRITÈRES
+// ============================================================
+function renderCriteria(criteria) {
+  const container = document.getElementById('criteriaContainer');
+
+  // Group by chapitre > objectif
+  const grouped = {};
+  criteria.forEach(c => {
+    const chapKey = c.chapitre_num;
+    if (!grouped[chapKey]) grouped[chapKey] = { titre: c.chapitre, objectifs: {} };
+    const objKey = c.objectif_num;
+    if (!grouped[chapKey].objectifs[objKey]) grouped[chapKey].objectifs[objKey] = { titre: c.objectif, thematique: c.thematique, items: [] };
+    grouped[chapKey].objectifs[objKey].items.push(c);
+  });
+
+  const methodColors = {
+    'Accompagné traceur': 'method-traceur',
+    'Traceur ciblé': 'method-cible',
+    'Audit système': 'method-systeme'
+  };
+
+  let html = '';
+  Object.entries(grouped).forEach(([chapNum, chap]) => {
+    const chapColors = { '1': 'blue', '2': 'teal', '3': 'purple' };
+    const cc = chapColors[chapNum] || 'blue';
+    html += `<div class="mb-4">
+      <div class="bg-${cc}-800 text-white px-4 py-2 rounded-t-lg font-bold text-sm flex items-center justify-between">
+        <span>${chap.titre}</span>
+        <span class="text-xs opacity-75">${Object.values(chap.objectifs).reduce((s, o) => s + o.items.length, 0)} critères</span>
+      </div>`;
+
+    Object.entries(chap.objectifs).forEach(([objNum, obj]) => {
+      const objId = `obj-${objNum.replace('.', '-')}`;
+      html += `<div class="bg-white border border-t-0 border-gray-200">
+        <div class="px-4 py-2 bg-gray-50 flex items-center justify-between cursor-pointer" onclick="toggleObj('${objId}')">
+          <div>
+            <span class="font-medium text-gray-700 text-sm">${objNum} – ${obj.titre || obj.thematique}</span>
+            ${obj.thematique ? `<span class="ml-2 text-xs text-gray-400">${obj.thematique}</span>` : ''}
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-gray-400">${obj.items.length} critères</span>
+            <span class="text-gray-400 text-xs" id="${objId}-arrow">▼</span>
+          </div>
+        </div>
+        <div id="${objId}" class="collapsible-content open divide-y divide-gray-50">`;
+
+      obj.items.forEach(c => {
+        const rep = (reponses[c.numero] || {}).reponse || 'NC';
+        const note = (reponses[c.numero] || {}).note || '';
+        const pa = (reponses[c.numero] || {}).plan_action || '';
+        const isImp = c.niveau === 'Impératif';
+        const repClass = rep === 'Oui' ? 'rep-oui' : rep === 'Non' ? 'rep-non' : rep === 'NA' ? 'rep-na' : '';
+        const methClass = methodColors[c.methode] || '';
+
+        html += `<div class="crit-row ${isImp ? 'imp' : 'std'} ${repClass} px-4 py-3" id="crit-${c.numero.replace(/\./g, '-')}">
+          <div class="flex items-start gap-3">
+            <div class="flex-1">
+              <div class="flex items-center gap-2 mb-1">
+                <span class="font-mono text-xs text-gray-500">${c.numero}</span>
+                <span class="badge-${isImp ? 'imp' : 'std'} px-1.5 py-0.5 rounded text-xs font-medium">${c.niveau}</span>
+                <span class="method-tag ${methClass}">${c.methode}</span>
+              </div>
+              <p class="text-sm text-gray-800">${c.titre}</p>
+            </div>
+            <div class="flex gap-1.5 flex-shrink-0 mt-1">
+              ${['Oui','Non','NA','NC'].map(r => `
+                <button class="text-xs px-2 py-1 rounded btn-${r.toLowerCase()} ${rep===r?'active':''}"
+                  onclick="setReponse('${c.numero}', '${r}', this)">${r}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="mt-2 grid grid-cols-2 gap-2 collapsible-content ${(note||pa)?'open':''}">
+            <div>
+              <label class="text-xs text-gray-400 uppercase tracking-wider">Note / Observation</label>
+              <textarea rows="2" class="mt-1 text-xs" placeholder="Commentaire..."
+                onchange="updateField('${c.numero}', 'note', this.value)">${note}</textarea>
+            </div>
+            <div>
+              <label class="text-xs text-gray-400 uppercase tracking-wider">Plan d'action</label>
+              <textarea rows="2" class="mt-1 text-xs" placeholder="Action corrective..."
+                onchange="updateField('${c.numero}', 'plan_action', this.value)">${pa}</textarea>
+            </div>
+          </div>
+          <button class="text-xs text-gray-400 hover:text-gray-600 mt-1" onclick="toggleNotes('${c.numero}')">
+            + Notes / Plan d'action
+          </button>
+        </div>`;
+      });
+
+      html += `</div></div>`;
+    });
+    html += `</div>`;
+  });
+
+  container.innerHTML = html;
+}
+
+function toggleObj(id) {
+  const el = document.getElementById(id);
+  const arrow = document.getElementById(`${id}-arrow`);
+  el.classList.toggle('open');
+  if (arrow) arrow.textContent = el.classList.contains('open') ? '▼' : '▶';
+}
+
+function toggleNotes(critNum) {
+  const row = document.getElementById(`crit-${critNum.replace(/\./g, '-')}`);
+  if (!row) return;
+  const content = row.querySelector('.collapsible-content');
+  if (content) content.classList.toggle('open');
+}
+
+// ============================================================
+// RÉPONSES
+// ============================================================
+function setReponse(critNum, reponse, btn) {
+  if (!reponses[critNum]) reponses[critNum] = { reponse: 'NC', note: '', plan_action: '' };
+  reponses[critNum].reponse = reponse;
+
+  // Update UI buttons
+  const rowId = `crit-${critNum.replace(/\./g, '-')}`;
+  const row = document.getElementById(rowId);
+  if (row) {
+    row.querySelectorAll('button[class*="btn-"]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    // Update row class
+    row.classList.remove('rep-oui', 'rep-non', 'rep-na');
+    if (reponse === 'Oui') row.classList.add('rep-oui');
+    else if (reponse === 'Non') row.classList.add('rep-non');
+    else if (reponse === 'NA') row.classList.add('rep-na');
+  }
+
+  scheduleSave();
+}
+
+function updateField(critNum, field, value) {
+  if (!reponses[critNum]) reponses[critNum] = { reponse: 'NC', note: '', plan_action: '' };
+  reponses[critNum][field] = value;
+  scheduleSave();
+}
+
+function scheduleSave() {
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(saveReponses, 500);
+}
+
+async function saveReponses() {
+  if (!currentEvalId) return;
+  const result = await fetch(`/api/evaluations/${currentEvalId}/reponses/bulk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(reponses)
+  }).then(r => r.json());
+
+  if (result.score) updateScoreUI(result.score);
+  // Refresh evaluations for dashboard
+  evaluations = await fetch('/api/evaluations').then(r => r.json());
+}
+
+// ============================================================
+// SCORE UI
+// ============================================================
+function updateScoreUI(scoreData) {
+  if (!scoreData) {
+    // Calculate locally
+    let oui = 0, non = 0, na = 0, nc = 0;
+    allCriteria.forEach(c => {
+      const r = (reponses[c.numero] || {}).reponse || 'NC';
+      if (r === 'Oui') oui++;
+      else if (r === 'Non') non++;
+      else if (r === 'NA') na++;
+      else nc++;
+    });
+    const total = oui + non;
+    const pct = total > 0 ? Math.round(oui / total * 1000) / 10 : 0;
+    const anomalies = allCriteria.filter(c => c.niveau === 'Impératif' && (reponses[c.numero] || {}).reponse === 'Non').length;
+    let decision, dc;
+    if (pct >= 80 && anomalies === 0) { decision = 'Favorable'; dc = 'favorable'; }
+    else if (pct >= 60 || anomalies <= 2) { decision = 'Favorable avec réserves'; dc = 'reserve'; }
+    else { decision = 'Défavorable'; dc = 'defavorable'; }
+    scoreData = { oui, non, na, nc, score_pct: pct, nb_anomalies: anomalies, niveau_decision: decision, decision_class: dc };
+  }
+
+  document.getElementById('scoreDisplay').textContent = scoreData.score_pct + '%';
+  document.getElementById('progressBar').style.width = scoreData.score_pct + '%';
+
+  const badge = document.getElementById('decisionBadge');
+  badge.textContent = scoreData.niveau_decision;
+  badge.className = 'px-3 py-1 rounded-lg text-sm font-medium ';
+  badge.className += scoreData.decision_class === 'favorable' ? 'bg-green-100 text-green-800' :
+                     scoreData.decision_class === 'reserve' ? 'bg-yellow-100 text-yellow-800' : 'bg-red-100 text-red-800';
+}
+
+// ============================================================
+// RÉSULTATS
+// ============================================================
+function renderResults() {
+  let oui = 0, non = 0, na = 0, nc = 0;
+  let anomalies = [];
+  const byChap = { '1': {oui:0,non:0}, '2': {oui:0,non:0}, '3': {oui:0,non:0} };
+
+  allCriteria.forEach(c => {
+    const r = (reponses[c.numero] || {}).reponse || 'NC';
+    if (r === 'Oui') { oui++; byChap[c.chapitre_num].oui++; }
+    else if (r === 'Non') { non++; byChap[c.chapitre_num].non++; if (c.niveau === 'Impératif') anomalies.push(c); }
+    else if (r === 'NA') na++;
+    else nc++;
+  });
+
+  const total = oui + non;
+  const pct = total > 0 ? Math.round(oui / total * 1000) / 10 : 0;
+  const nbAnom = anomalies.length;
+  let decision, dc;
+  if (pct >= 80 && nbAnom === 0) { decision = 'Favorable'; dc = 'favorable'; }
+  else if (pct >= 60 || nbAnom <= 2) { decision = 'Favorable avec réserves'; dc = 'reserve'; }
+  else { decision = 'Défavorable'; dc = 'defavorable'; }
+
+  document.getElementById('resOui').textContent = oui;
+  document.getElementById('resNon').textContent = non;
+  document.getElementById('resNA').textContent = na;
+  document.getElementById('resNC').textContent = nc;
+  document.getElementById('resPct').textContent = pct + '%';
+  document.getElementById('resAnomNb').textContent = nbAnom;
+  document.getElementById('decisionText').textContent = decision;
+
+  const dcColors = {
+    favorable: { div: 'decision-favorable', explain: 'Score ≥ 80% sans anomalie impérative' },
+    reserve: { div: 'decision-reserve', explain: 'Score entre 60 et 79% ou ≤ 2 anomalies' },
+    defavorable: { div: 'decision-defavorable', explain: 'Score < 60% avec plus de 2 anomalies' }
+  };
+  const dcData = dcColors[dc];
+  const detailEl = document.getElementById('decisionDetail');
+  detailEl.className = `rounded-lg p-4 text-center ${dcData.div}`;
+  document.getElementById('decisionExplain').textContent = dcData.explain;
+
+  // Anomalies list
+  const anomEl = document.getElementById('anomaliesList');
+  if (anomalies.length === 0) {
+    anomEl.innerHTML = '<p class="text-green-600 font-medium">Aucune fiche d\'anomalie — tous les critères impératifs sont satisfaits.</p>';
+  } else {
+    anomEl.innerHTML = anomalies.map(c => `
+      <div class="flex items-start gap-2 p-2 bg-red-50 rounded">
+        <span class="font-mono font-bold text-red-700 text-xs">${c.numero}</span>
+        <span class="text-gray-700 text-xs">${c.titre}</span>
+      </div>`).join('');
+  }
+
+  // Donut chart
+  if (donutChartInst) donutChartInst.destroy();
+  donutChartInst = new Chart(document.getElementById('donutChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Oui', 'Non', 'NA', 'Non cotés'],
+      datasets: [{ data: [oui, non, na, nc], backgroundColor: ['#1E8449','#C0392B','#D68910','#85929E'], borderWidth: 2 }]
+    },
+    options: { cutout: '65%', plugins: { legend: { display: false } } }
+  });
+
+  // Bar chart by chapter
+  const chapLabels = ['Chap. 1 – La personne', 'Chap. 2 – Les professionnels', 'Chap. 3 – L\'ESSMS'];
+  const chapScores = ['1','2','3'].map(k => {
+    const total = byChap[k].oui + byChap[k].non;
+    return total > 0 ? Math.round(byChap[k].oui / total * 100) : 0;
+  });
+
+  if (barChartInst) barChartInst.destroy();
+  barChartInst = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels: chapLabels,
+      datasets: [{ label: 'Score (%)', data: chapScores, backgroundColor: ['#2E86C1','#148F77','#6C3483'] }]
+    },
+    options: {
+      indexAxis: 'y',
+      scales: { x: { min: 0, max: 100 } },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+// ============================================================
+// FILTRES
+// ============================================================
+function applyFilters() {
+  const search = document.getElementById('searchFilter').value.toLowerCase();
+  const chapitre = document.getElementById('chapitreFilter').value;
+  const niveau = document.getElementById('niveauFilter').value;
+  const methode = document.getElementById('methodeFilter').value;
+  const repFilter = document.getElementById('reponseFilter').value;
+
+  const filtered = allCriteria.filter(c => {
+    const rep = (reponses[c.numero] || {}).reponse || 'NC';
+    return (!search || c.numero.toLowerCase().includes(search) || c.titre.toLowerCase().includes(search))
+      && (!chapitre || c.chapitre_num === chapitre)
+      && (!niveau || c.niveau === niveau)
+      && (!methode || c.methode === methode)
+      && (!repFilter || rep === repFilter);
+  });
+
+  renderCriteria(filtered);
+}
+
+function resetFilters() {
+  ['searchFilter','chapitreFilter','niveauFilter','methodeFilter','reponseFilter'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  renderCriteria(allCriteria);
+}
+
+// ============================================================
+// CRUD ÉVALUATIONS
+// ============================================================
+function openModal() {
+  document.getElementById('modalNew').classList.add('open');
+}
+function closeModal() {
+  document.getElementById('modalNew').classList.remove('open');
+}
+
+async function createEvaluation() {
+  const nom = document.getElementById('newNom').value.trim();
+  if (!nom) { alert('Veuillez saisir un nom.'); return; }
+  const data = {
+    nom,
+    etablissement: document.getElementById('newEtab').value,
+    type_essms: document.getElementById('newType').value,
+    evaluateur: document.getElementById('newEval').value,
+    date_evaluation: document.getElementById('newDate').value,
+  };
+  const res = await fetch('/api/evaluations', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  }).then(r => r.json());
+  closeModal();
+  document.getElementById('newNom').value = '';
+  await loadEvaluations();
+  openEvaluation(res.id);
+}
+
+async function deleteEval(evalId) {
+  if (!confirm('Supprimer cette évaluation ?')) return;
+  await fetch(`/api/evaluations/${evalId}`, { method: 'DELETE' });
+  if (currentEvalId === evalId) { currentEvalId = null; showView('dashboard'); }
+  await loadEvaluations();
+}
+
+async function saveEvalInfo() {
+  const data = {
+    nom: document.getElementById('editNom').value,
+    etablissement: document.getElementById('editEtab').value,
+    type_essms: document.getElementById('editType').value,
+    evaluateur: document.getElementById('editEvalName').value,
+    date_evaluation: document.getElementById('editDate').value,
+    notes: document.getElementById('editNotes').value,
+  };
+  await fetch(`/api/evaluations/${currentEvalId}`, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  document.getElementById('evalTitle').textContent = data.nom;
+  document.getElementById('evalSubtitle').textContent = `${data.etablissement} · ${data.type_essms} · ${data.evaluateur}`;
+  await loadEvaluations();
+  alert('Informations enregistrées.');
+}
+
+// ============================================================
+// EXPORTS
+// ============================================================
+function exportExcel() {
+  if (!currentEvalId) return;
+  window.location.href = `/api/evaluations/${currentEvalId}/export/excel`;
+}
+function exportPDF() {
+  if (!currentEvalId) return;
+  window.location.href = `/api/evaluations/${currentEvalId}/export/pdf`;
+}
+
+// ============================================================
+// DÉMARRAGE
+// ============================================================
+init();
+</script>
+</body>
+</html>
